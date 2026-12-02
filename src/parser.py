@@ -3,7 +3,7 @@
 import copy
 import math
 from dataclasses import dataclass
-from typing import Union
+from typing import Any, Union
 
 from pyparsing import (
     DelimitedList,
@@ -22,47 +22,49 @@ from pyparsing import (
 from src.errors import ConfigSemanticError, ConfigSyntaxError
 
 
-NUMBER_PATTERN = r"[+-]?\d+\.?\d*[eE][+-]?\d+(?![_a-zA-Z0-9.])"
+NUMBER_PATTERN = r"[+-]?\d+\.?\d*[eE][+-]?\d+(?![_a-zA-Z0-9.+-])"
 NAME_PATTERN = r"[_a-zA-Z][_a-zA-Z0-9]*"
 SINGLE_COMMENT_PATTERN = r"![^\n]*"
 MULTI_COMMENT_PATTERN = r"\{[^}]*\}"
 FIRST_INDEX = 0
 SECOND_INDEX = 1
 
-ConfigValue = Union[float, list["ConfigValue"]]
+
+class StatementNode:
+    """Base AST node for top-level configuration statements."""
+
+
+class AstNode(StatementNode):
+    """Base AST node for evaluable configuration value expressions."""
 
 
 @dataclass(frozen=True)
-class NumberNode:
+class NumberNode(AstNode):
     """AST node representing a floating-point scientific number literal."""
 
     value: float
 
 
 @dataclass(frozen=True)
-class ArrayNode:
+class ArrayNode(AstNode):
     """AST node representing an ordered array of value nodes."""
 
-    items: tuple["AstNode", ...]
+    items: tuple[AstNode, ...]
 
 
 @dataclass(frozen=True)
-class ConstRefNode:
+class ConstRefNode(AstNode):
     """AST node representing a translation-time constant evaluation."""
 
     name: str
 
 
 @dataclass(frozen=True)
-class ConstDeclNode:
+class ConstDeclNode(StatementNode):
     """AST node representing a translation-time constant declaration."""
 
     name: str
-    value: "AstNode"
-
-
-AstNode = Union[NumberNode, ArrayNode, ConstRefNode]
-StatementNode = Union[ConstDeclNode, AstNode]
+    value: AstNode
 
 
 def _make_number(tokens: ParseResults) -> NumberNode:
@@ -138,8 +140,8 @@ def parse_ast(source: str) -> list[StatementNode]:
 
 
 def evaluate_node(
-    node: AstNode, constants: dict[str, ConfigValue]
-) -> ConfigValue:
+    node: AstNode, constants: dict[str, Union[float, list[Any]]]
+) -> Union[float, list[Any]]:
     """Evaluate an AST value node using defined translation constants."""
     if isinstance(node, NumberNode):
         return node.value
@@ -152,10 +154,12 @@ def evaluate_node(
     raise ConfigSemanticError(f"Unsupported AST node: {type(node).__name__}")
 
 
-def evaluate_statements(statements: list[StatementNode]) -> list[ConfigValue]:
+def evaluate_statements(
+    statements: list[StatementNode],
+) -> list[Union[float, list[Any]]]:
     """Evaluate parsed statements into top-level configuration values."""
-    constants: dict[str, ConfigValue] = {}
-    values: list[ConfigValue] = []
+    constants: dict[str, Union[float, list[Any]]] = {}
+    values: list[Union[float, list[Any]]] = []
     for stmt in statements:
         if isinstance(stmt, ConstDeclNode):
             if stmt.name in constants:
@@ -163,12 +167,12 @@ def evaluate_statements(statements: list[StatementNode]) -> list[ConfigValue]:
                     f"Duplicate constant declaration '{stmt.name}'"
                 )
             constants[stmt.name] = evaluate_node(stmt.value, constants)
-        else:
+        elif isinstance(stmt, AstNode):
             values.append(evaluate_node(stmt, constants))
     return values
 
 
-def translate_source(source: str) -> list[ConfigValue]:
+def translate_source(source: str) -> list[Union[float, list[Any]]]:
     """Parse and evaluate configuration source text into Python values."""
     statements = parse_ast(source)
     return evaluate_statements(statements)

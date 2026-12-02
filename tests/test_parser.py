@@ -89,6 +89,8 @@ class TestParserErrors(unittest.TestCase):
             ".5e2",
             "1e5abc",
             "1e5.2",
+            "1e0-1e0",
+            "1e0+1e0",
             "1e500",
         ]
         for text in invalid_inputs:
@@ -114,9 +116,11 @@ class TestParserErrors(unittest.TestCase):
                     translate_source(text)
 
     def test_undefined_and_duplicate_constants(self) -> None:
-        """Undefined and duplicate constants raise semantic errors."""
+        """Undefined, forward-used, and duplicate constants fail."""
         with self.assertRaises(ConfigSemanticError):
             translate_source(".[missing].")
+        with self.assertRaises(ConfigSemanticError):
+            translate_source(".[later].\nlater = 1e0")
         with self.assertRaises(ConfigSemanticError):
             translate_source("x = 1e0\nx = 2e0\n.[x].")
 

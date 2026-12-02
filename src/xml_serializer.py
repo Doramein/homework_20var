@@ -1,8 +1,7 @@
 """XML serializer for evaluated Variant 20 configuration values."""
 
+from typing import Any, Union
 import xml.etree.ElementTree as element_tree
-
-from src.parser import ConfigValue
 
 
 ROOT_TAG = "config"
@@ -12,7 +11,9 @@ XML_INDENT = "  "
 XML_DECLARATION = '<?xml version="1.0" encoding="utf-8"?>\n'
 
 
-def _append_value(parent: element_tree.Element, value: ConfigValue) -> None:
+def _append_value(
+    parent: element_tree.Element, value: Union[float, list[Any]]
+) -> None:
     """Append a single configuration value as an XML child element."""
     if isinstance(value, list):
         array_elem = element_tree.SubElement(parent, ARRAY_TAG)
@@ -23,7 +24,7 @@ def _append_value(parent: element_tree.Element, value: ConfigValue) -> None:
     number_elem.text = str(value)
 
 
-def serialize_to_xml(values: list[ConfigValue]) -> str:
+def serialize_to_xml(values: list[Union[float, list[Any]]]) -> str:
     """Serialize evaluated configuration values into a formatted XML string."""
     root = element_tree.Element(ROOT_TAG)
     for value in values:

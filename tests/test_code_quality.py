@@ -17,6 +17,7 @@ BASE_COMPLEXITY = 1
 COMPLEXITY_STEP = 1
 LINE_NUMBER_OFFSET = 1
 SNAKE_CASE_REGEX = r"^_{0,2}[a-z][a-z0-9_]*$"
+UPPER_CASE_REGEX = r"^_?[A-Z][A-Z0-9_]*$"
 PASCAL_CASE_REGEX = r"^[A-Z][a-zA-Z0-9]*$"
 REQUIRED_ROOT_FILES = (
     "README.md",
@@ -106,6 +107,28 @@ def _check_symbol_names(
     return errors
 
 
+def _check_module_assignments(
+    tree: ast.Module,
+    path: str,
+    snake_re: re.Pattern[str],
+    upper_re: re.Pattern[str],
+) -> list[str]:
+    """Verify top-level assignments use snake_case or UPPER_SNAKE_CASE."""
+    errors: list[str] = []
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                if isinstance(target, ast.Name):
+                    valid = snake_re.match(target.id) or upper_re.match(
+                        target.id
+                    )
+                    if not valid:
+                        errors.append(
+                            f"Assign '{target.id}' in {path}:{stmt.lineno}"
+                        )
+    return errors
+
+
 class TestCodeQuality(unittest.TestCase):
     """Verifies repository structure and code quality constraints."""
 
@@ -143,7 +166,9 @@ class TestCodeQuality(unittest.TestCase):
                 ast.get_docstring(tree), f"Module {path} missing docstring"
             )
             for node in ast.walk(tree):
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if isinstance(node, ast.ClassDef):
+                    self.assertIsNotNone(ast.get_docstring(node))
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     total_args = (
                         len(node.args.args)
                         + len(node.args.posonlyargs)
@@ -198,6 +223,7 @@ class TestCodeQuality(unittest.TestCase):
     def test_pep8_naming(self) -> None:
         """Rule И1: symbols and import aliases follow PEP8 conventions."""
         snake_re = re.compile(SNAKE_CASE_REGEX)
+        upper_re = re.compile(UPPER_CASE_REGEX)
         pascal_re = re.compile(PASCAL_CASE_REGEX)
         for path in _collect_python_files():
             with open(path, "r", encoding="utf-8") as file_handle:
@@ -205,6 +231,9 @@ class TestCodeQuality(unittest.TestCase):
             self.assertEqual(_check_import_aliases(tree, path, snake_re), [])
             self.assertEqual(
                 _check_symbol_names(tree, path, snake_re, pascal_re), []
+            )
+            self.assertEqual(
+                _check_module_assignments(tree, path, snake_re, upper_re), []
             )
 
 
